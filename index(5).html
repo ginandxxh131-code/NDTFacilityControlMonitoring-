@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NDT Facility Control Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#f4f3f0;--surface:#ffffff;--surface2:#f0efe9;--surface3:#e8e7e1;
+  --txt:#181816;--txt2:#6b6b67;--txt3:#9b9b96;
+  --border:rgba(0,0,0,0.09);--border2:rgba(0,0,0,0.16);
+  --blue:#185FA5;--blue-bg:#E6F1FB;--blue-txt:#185FA5;
+  --green-bg:#E1F5EE;--green-txt:#0F6E56;
+  --amber-bg:#FAEEDA;--amber-txt:#854F0B;
+  --red-bg:#FCEBEB;--red-txt:#A32D2D;
+  --purple-bg:#EEEDFE;--purple-txt:#534AB7;
+  --pink-bg:#FBEAF0;--pink-txt:#993556;
+  --r-md:8px;--r-lg:12px;--r-xl:16px;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#111110;--surface:#1c1c1a;--surface2:#242422;--surface3:#2c2c29;
+    --txt:#f0efe8;--txt2:#a0a09a;--txt3:#6b6b67;
+    --border:rgba(255,255,255,0.09);--border2:rgba(255,255,255,0.16);
+    --blue-bg:#0C447C;--blue-txt:#B5D4F4;
+    --green-bg:#085041;--green-txt:#9FE1CB;
+    --amber-bg:#633806;--amber-txt:#FAC775;
+    --red-bg:#791F1F;--red-txt:#F7C1C1;
+    --purple-bg:#3C3489;--purple-txt:#CECBF6;
+    --pink-bg:#72243E;--pink-txt:#F4C0D1;
+  }
+  .b-ok{background:#27500A!important;color:#C0DD97!important;}
+  .b-due{background:#633806!important;color:#FAC775!important;}
+  .b-over{background:#791F1F!important;color:#F7C1C1!important;}
+}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--txt);min-height:100vh;font-size:13px;}
+.hdr{background:var(--surface);border-bottom:0.5px solid var(--border);padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:56px;position:sticky;top:0;z-index:200;}
+.hdr-l{display:flex;align-items:center;gap:12px;}
+.logo{width:32px;height:32px;border-radius:7px;background:#185FA5;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;color:#fff;letter-spacing:-.5px;flex-shrink:0;}
+.hdr-title{font-size:14px;font-weight:600;color:var(--txt);}
+.hdr-sub{font-size:11px;color:var(--txt3);margin-top:1px;}
+.hdr-r{display:flex;align-items:center;gap:10px;}
+.clock{font-size:13px;color:var(--txt2);font-variant-numeric:tabular-nums;font-family:monospace;}
+.date-pill{padding:4px 12px;border-radius:20px;background:var(--surface2);border:0.5px solid var(--border);font-size:11px;color:var(--txt2);}
+.sync-pill{padding:3px 9px;border-radius:20px;font-size:10px;display:flex;align-items:center;gap:5px;}
+.sync-live{background:#E1F5EE;color:#0F6E56;border:0.5px solid rgba(15,110,86,0.25);}
+.sync-offline{background:#FAEEDA;color:#854F0B;border:0.5px solid rgba(133,79,11,0.25);}
+.sync-dot{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.35;}}
+.main{max-width:1400px;margin:0 auto;padding:20px 18px;}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px;margin-bottom:20px;}
+.metric{background:var(--surface);border-radius:var(--r-lg);border:0.5px solid var(--border);padding:14px 16px;}
+.m-lbl{font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px;}
+.m-val{font-size:24px;font-weight:600;line-height:1;color:var(--txt);}
+.m-val.cb{color:#185FA5;}.m-val.cg{color:#3B6D11;}.m-val.ca{color:#854F0B;}.m-val.cr{color:#A32D2D;}
+.m-sub{font-size:10px;color:var(--txt3);margin-top:3px;}
+.prog{height:3px;border-radius:2px;background:var(--surface3);overflow:hidden;margin-top:6px;}
+.prog-fill{height:100%;border-radius:2px;background:#185FA5;transition:width .4s;}
+.fbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px;align-items:center;}
+.fbar-lbl{font-size:11px;color:var(--txt3);margin-right:2px;}
+.fbtn{padding:5px 13px;border-radius:20px;border:0.5px solid var(--border2);background:var(--surface);color:var(--txt2);font-size:12px;cursor:pointer;transition:all .12s;font-family:inherit;}
+.fbtn:hover{background:var(--surface2);}
+.fbtn.active{background:var(--txt);color:var(--surface);border-color:var(--txt);}
+.card{background:var(--surface);border-radius:var(--r-lg);border:0.5px solid var(--border);overflow:hidden;margin-bottom:18px;}
+.tabbar{display:flex;border-bottom:0.5px solid var(--border);padding:0 18px;background:var(--surface);overflow-x:auto;}
+.tabbar::-webkit-scrollbar{height:0;}
+.tab{padding:11px 15px;font-size:12px;cursor:pointer;color:var(--txt2);border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .12s;font-family:inherit;background:none;border-top:none;border-left:none;border-right:none;white-space:nowrap;}
+.tab:hover{color:var(--txt);}
+.tab.active{color:var(--txt);border-bottom-color:#185FA5;font-weight:500;}
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;min-width:700px;}
+th{text-align:left;padding:9px 14px;background:var(--surface2);color:var(--txt2);font-weight:500;border-bottom:0.5px solid var(--border);font-size:10px;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;}
+td{padding:8px 14px;border-bottom:0.5px solid var(--border);vertical-align:middle;}
+.row-group-first td{border-top:0.5px solid var(--border2);}
+.row-mat-sep td{border-top:none;padding-top:5px;padding-bottom:5px;}
+tr:last-child td{border-bottom:none;}
+.badge{display:inline-flex;align-items:center;font-size:10px;padding:2px 9px;border-radius:10px;font-weight:500;white-space:nowrap;}
+.b-ok{background:#EAF3DE;color:#3B6D11;}
+.b-due{background:#FAEEDA;color:#854F0B;}
+.b-over{background:#FCEBEB;color:#A32D2D;}
+.b-missed{background:#EEEDFE;color:#534AB7;}
+.f-d{background:var(--blue-bg);color:var(--blue-txt);}
+.f-w{background:var(--purple-bg);color:var(--purple-txt);}
+.f-m{background:var(--green-bg);color:var(--green-txt);}
+.f-q{background:var(--amber-bg);color:var(--amber-txt);}
+.f-s{background:var(--pink-bg);color:var(--pink-txt);}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:5px;flex-shrink:0;}
+.dot-ok{background:#639922;}.dot-due{background:#EF9F27;}.dot-over{background:#E24B4A;}.dot-manual{background:#534AB7;}
+.mat-chip{display:inline-block;background:var(--surface2);border:0.5px solid var(--border);border-radius:5px;font-size:10px;padding:2px 7px;margin:1px 2px;color:var(--txt2);white-space:nowrap;}
+.arow{display:flex;gap:7px;padding:11px 14px;background:var(--surface2);border-top:0.5px solid var(--border);flex-wrap:wrap;}
+.abtn{padding:5px 13px;border:0.5px solid var(--border2);border-radius:var(--r-md);background:var(--surface);font-size:11px;cursor:pointer;color:var(--txt);font-family:inherit;transition:background .1s;}
+.abtn:hover{background:var(--surface3);}
+.abtn.pri{background:#185FA5;color:#fff;border-color:#185FA5;}
+.abtn.pri:hover{background:#0C447C;}
+.abtn.warn{background:#854F0B;color:#fff;border-color:#854F0B;}
+.abtn.warn:hover{background:#633806;}
+.sec-hdr{padding:11px 16px;border-bottom:0.5px solid var(--border);font-size:11px;color:var(--txt2);display:flex;align-items:center;justify-content:space-between;}
+.log-entry{display:flex;align-items:flex-start;gap:8px;padding:10px 16px;border-bottom:0.5px solid var(--border);}
+.log-entry:last-child{border-bottom:none;}
+.log-time{font-size:10px;color:var(--txt3);min-width:96px;padding-top:1px;font-variant-numeric:tabular-nums;}
+.log-msg{font-size:12px;color:var(--txt);flex:1;}
+.log-tag{font-size:10px;font-weight:500;padding:1px 7px;border-radius:8px;margin-left:6px;display:inline;}
+.tag-mpi{background:var(--blue-bg);color:var(--blue-txt);}
+.tag-fpi{background:var(--green-bg);color:var(--green-txt);}
+.chart-sec{padding:14px 18px 18px;}
+.chart-ttl{font-size:10px;color:var(--txt2);margin-bottom:10px;font-weight:500;text-transform:uppercase;letter-spacing:.06em;}
+.chart-legend{display:flex;gap:14px;margin-bottom:8px;flex-wrap:wrap;}
+.leg-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--txt2);}
+.leg-sw{width:10px;height:10px;border-radius:2px;flex-shrink:0;}
+.chart-wrap{position:relative;width:100%;}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;padding:16px;}
+.stat-card{background:var(--surface2);border-radius:var(--r-md);padding:14px 16px;}
+.stat-lbl{font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px;}
+.stat-val{font-size:22px;font-weight:600;color:var(--txt);}
+.stat-sub{font-size:10px;color:var(--txt3);margin-top:2px;}
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:300;align-items:center;justify-content:center;}
+.modal-bg.open{display:flex;}
+.modal{background:var(--surface);border-radius:var(--r-xl);border:0.5px solid var(--border);padding:22px;width:500px;max-width:95vw;max-height:90vh;overflow-y:auto;}
+.modal h3{font-size:14px;font-weight:600;margin-bottom:14px;}
+.modal label{display:block;font-size:11px;color:var(--txt2);margin-bottom:3px;margin-top:10px;}
+.modal select,.modal input,.modal textarea{width:100%;padding:7px 10px;border-radius:var(--r-md);border:0.5px solid var(--border2);background:var(--surface2);color:var(--txt);font-family:inherit;font-size:12px;}
+.modal textarea{resize:vertical;min-height:56px;}
+.modal-foot{display:flex;gap:7px;justify-content:flex-end;margin-top:16px;}
+.modal-note{font-size:11px;color:var(--txt3);background:var(--surface2);border-radius:var(--r-md);padding:8px 10px;margin-top:4px;border:0.5px solid var(--border);line-height:1.6;}
+.panel-hidden{display:none;}
+td.mat-cell{font-size:11px;color:var(--txt2);}
+td.last{font-size:11px;color:var(--txt3);white-space:nowrap;}
+td.count{font-size:12px;font-weight:600;color:var(--txt);text-align:right;}
+.log-subtab{flex:1;padding:9px 14px;font-size:12px;cursor:pointer;color:var(--txt2);border:none;border-right:0.5px solid var(--border);background:var(--surface2);font-family:inherit;transition:all .12s;display:flex;align-items:center;gap:6px;}
+.log-subtab:last-child{border-right:none;}
+.log-subtab:hover{background:var(--surface3);color:var(--txt);}
+.log-subtab-active{background:var(--surface)!important;color:var(--txt)!important;font-weight:500;border-bottom:2px solid #185FA5;}
+.pending-item{display:flex;align-items:flex-start;gap:8px;padding:10px 16px;border-bottom:0.5px solid var(--border);}
+.pending-item:last-child{border-bottom:none;}
+.pending-info{flex:1;}
+.pending-type{font-size:12px;color:var(--txt);font-weight:500;}
+.pending-mat{font-size:10px;color:var(--txt3);margin-top:2px;}
+.pending-meta{font-size:10px;color:var(--txt3);margin-top:1px;}
+.auto-badge{display:inline-flex;align-items:center;gap:4px;font-size:9px;padding:1px 7px;border-radius:8px;background:var(--green-bg);color:var(--green-txt);font-weight:500;margin-left:6px;vertical-align:middle;}
+.auto-badge::before{content:'●';font-size:7px;}
+/* Per-material status edit button */
+.edit-btn{opacity:0;padding:2px 8px;font-size:10px;border:0.5px solid var(--border2);border-radius:5px;background:var(--surface);color:var(--txt2);cursor:pointer;transition:all .1s;font-family:inherit;margin-left:5px;vertical-align:middle;}
+tr:hover .edit-btn{opacity:1;}
+.edit-btn:hover{background:var(--blue-bg);color:var(--blue-txt);border-color:var(--blue);}
+.toast{position:fixed;bottom:24px;right:24px;background:var(--txt);color:var(--surface);padding:10px 18px;border-radius:var(--r-md);font-size:12px;z-index:500;opacity:0;transition:opacity .3s;pointer-events:none;}
+.toast.show{opacity:1;}
+/* Mat row styling */
+.mat-row td{padding-top:6px;padding-bottom:6px;}
+@media(max-width:600px){
+  .hdr{padding:0 12px;}
+  .main{padding:12px 10px;}
+  .metrics{grid-template-columns:repeat(2,1fr);}
+}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="hdr-l">
+    <div class="logo">NDT</div>
+    <div>
+      <div class="hdr-title">NDT Facility Control Dashboard <span class="auto-badge">Shared · Semua Perangkat</span></div>
+      <div class="hdr-sub" id="hdr-range">Jan 2021 – … &nbsp;·&nbsp; MPI &amp; FPI Monitoring</div>
+    </div>
+  </div>
+  <div class="hdr-r">
+    <div id="sync-pill" class="sync-pill sync-live"><span class="sync-dot"></span><span id="sync-lbl">Sync...</span></div>
+    <div class="clock" id="live-clock">00:00:00</div>
+    <div class="date-pill" id="today-date"></div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="metrics">
+    <div class="metric"><div class="m-lbl">Total jenis check</div><div class="m-val cb" id="m-total">—</div><div class="m-sub">MPI + FPI</div></div>
+    <div class="metric"><div class="m-lbl">Total material</div><div class="m-val cb" id="m-matcount">—</div><div class="m-sub">item material/alat</div></div>
+    <div class="metric"><div class="m-lbl">Total eksekusi</div><div class="m-val" id="m-exec">—</div><div class="m-sub" id="m-exec-range">Jan 2021 – …</div></div>
+    <div class="metric"><div class="m-lbl">On schedule</div><div class="m-val cg" id="m-ok">—</div><div class="m-sub">material sesuai jadwal</div></div>
+    <div class="metric"><div class="m-lbl">Due / Overdue</div><div class="m-val ca" id="m-due">—</div><div class="m-sub">material perlu perhatian</div></div>
+    <div class="metric"><div class="m-lbl">Compliance rate</div><div class="m-val cb" id="m-comp">—</div><div class="m-sub"><div class="prog"><div class="prog-fill" id="m-prog" style="width:0%"></div></div></div></div>
+    <div class="metric"><div class="m-lbl">Hari monitoring</div><div class="m-val" id="m-days">—</div><div class="m-sub">sejak 1 Jan 2021</div></div>
+  </div>
+
+  <div class="fbar">
+    <span class="fbar-lbl">Filter:</span>
+    <button class="fbtn active" onclick="setFilter('ALL',this)">Semua</button>
+    <button class="fbtn" onclick="setFilter('DAILY',this)">Daily</button>
+    <button class="fbtn" onclick="setFilter('WEEKLY',this)">Weekly</button>
+    <button class="fbtn" onclick="setFilter('MONTHLY',this)">Monthly</button>
+    <button class="fbtn" onclick="setFilter('QUARTERLY',this)">Quarterly</button>
+    <button class="fbtn" onclick="setFilter('SEMI',this)">Semi-Annual</button>
+  </div>
+
+  <div class="card">
+    <div class="tabbar">
+      <button class="tab active" onclick="switchTab('mpi',this)">MPI Checks</button>
+      <button class="tab" onclick="switchTab('fpi',this)">FPI Checks</button>
+      <button class="tab" onclick="switchTab('summary',this)">Ringkasan Periode</button>
+      <button class="tab" onclick="switchTab('log',this)">Activity Log</button>
+      <button class="tab" onclick="switchTab('chart',this)">Trend Chart</button>
+    </div>
+
+    <div id="panel-mpi">
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th style="width:130px;">Frekuensi</th>
+          <th>Jenis pemeriksaan</th>
+          <th>Material / Equipment</th>
+          <th style="width:90px;text-align:right;">Total cek</th>
+          <th style="width:180px;">Status hari ini</th>
+          <th style="width:130px;">Jadwal cek</th>
+        </tr></thead>
+        <tbody id="mpi-body"></tbody>
+      </table></div>
+      <div class="arow">
+        <button class="abtn pri" onclick="openModal('MPI')">+ Catat pemeriksaan</button>
+        <button class="abtn warn" onclick="openMissedModal('MPI')">✎ Tandai Terlewat</button>
+        <button class="abtn" onclick="exportCSV('mpi')">Export CSV</button>
+        <button class="abtn" onclick="window.print()">Print</button>
+      </div>
+    </div>
+
+    <div id="panel-fpi" class="panel-hidden">
+      <div class="tbl-wrap"><table>
+        <thead><tr>
+          <th style="width:130px;">Frekuensi</th>
+          <th>Jenis pemeriksaan</th>
+          <th>Material / Equipment</th>
+          <th style="width:90px;text-align:right;">Total cek</th>
+          <th style="width:180px;">Status hari ini</th>
+          <th style="width:130px;">Jadwal cek</th>
+        </tr></thead>
+        <tbody id="fpi-body"></tbody>
+      </table></div>
+      <div class="arow">
+        <button class="abtn pri" onclick="openModal('FPI')">+ Catat pemeriksaan</button>
+        <button class="abtn warn" onclick="openMissedModal('FPI')">✎ Tandai Terlewat</button>
+        <button class="abtn" onclick="exportCSV('fpi')">Export CSV</button>
+        <button class="abtn" onclick="window.print()">Print</button>
+      </div>
+    </div>
+
+    <div id="panel-summary" class="panel-hidden">
+      <div class="sec-hdr"><span id="sum-title">Total eksekusi per item — Jan 2021 s/d …</span></div>
+      <div class="stat-grid" id="stat-grid"></div>
+    </div>
+
+    <div id="panel-log" class="panel-hidden">
+      <div class="sec-hdr">
+        <span>Log aktivitas — history pemeriksaan</span>
+        <button class="abtn" style="font-size:10px;padding:3px 9px;" onclick="openModal('MPI')">+ Catat baru</button>
+      </div>
+      <div style="display:flex;gap:0;border-bottom:0.5px solid var(--border);background:var(--surface2);">
+        <button id="log-tab-done" class="log-subtab log-subtab-active" onclick="switchLogTab('done')">
+          <span class="dot dot-ok"></span> Sudah Terlaksana
+        </button>
+        <button id="log-tab-pending" class="log-subtab" onclick="switchLogTab('pending')">
+          <span class="dot dot-due"></span> Belum Terlaksana
+        </button>
+        <button id="log-tab-missed" class="log-subtab" onclick="switchLogTab('missed')">
+          <span class="dot dot-manual"></span> Terlewat (Manual)
+        </button>
+      </div>
+      <div id="log-panel-done" style="max-height:480px;overflow-y:auto;"></div>
+      <div id="log-panel-pending" style="max-height:480px;overflow-y:auto;display:none;"></div>
+      <div id="log-panel-missed" style="max-height:480px;overflow-y:auto;display:none;"></div>
+      <div class="arow"><button class="abtn" onclick="exportLogCSV()">Export log CSV</button></div>
+    </div>
+
+    <div id="panel-chart" class="panel-hidden">
+      <div class="chart-sec">
+        <div class="chart-ttl" id="bar-ttl">Total eksekusi per frekuensi — Jan 2021 s/d …</div>
+        <div class="chart-legend">
+          <div class="leg-item"><div class="leg-sw" style="background:#378ADD;"></div>MPI</div>
+          <div class="leg-item"><div class="leg-sw" style="background:#1D9E75;"></div>FPI</div>
+        </div>
+        <div class="chart-wrap" style="height:220px;"><canvas id="barChart"></canvas></div>
+      </div>
+      <div class="chart-sec" style="border-top:0.5px solid var(--border);">
+        <div class="chart-ttl" id="line-ttl">Eksekusi per tahun (2021–…)</div>
+        <div class="chart-legend">
+          <div class="leg-item"><div class="leg-sw" style="background:#378ADD;"></div>MPI</div>
+          <div class="leg-item"><div class="leg-sw" style="background:#1D9E75;"></div>FPI</div>
+        </div>
+        <div class="chart-wrap" style="height:210px;"><canvas id="lineChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Catat Pemeriksaan Baru -->
+<div class="modal-bg" id="modal">
+  <div class="modal">
+    <h3>Catat pemeriksaan baru</h3>
+    <label>Jenis NDT</label>
+    <select id="m-type"><option>MPI</option><option>FPI</option></select>
+    <label>Frekuensi</label>
+    <select id="m-freq">
+      <option>DAILY</option><option>WEEKLY</option><option>MONTHLY</option>
+      <option>QUARTERLY</option><option>SEMI-ANNUALLY</option>
+    </select>
+    <label>Jenis pemeriksaan</label>
+    <input type="text" id="m-check" placeholder="cth: Black Light Intensity">
+    <label>Material / Equipment (satu per baris)</label>
+    <textarea id="m-mat" placeholder="cth:&#10;magnaflux EV6000&#10;MODEL 1025 GOULD BASS"></textarea>
+    <label>Status awal (berlaku ke semua material baru)</label>
+    <select id="m-status">
+      <option value="ok">On schedule</option>
+      <option value="due">Due</option>
+      <option value="over">Overdue</option>
+    </select>
+    <label>Tanggal pemeriksaan</label>
+    <input type="date" id="m-date">
+    <div class="modal-foot">
+      <button class="abtn" onclick="closeModal()">Batal</button>
+      <button class="abtn pri" onclick="saveRecord()">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Tandai Terlewat -->
+<div class="modal-bg" id="modal-missed">
+  <div class="modal">
+    <h3>✎ Tandai Pemeriksaan Terlewat</h3>
+    <div class="modal-note">Gunakan ini jika jadwal <strong>Daily, Weekly, Quarterly, Semi-Annual, dll.</strong> terlewat belum dikerjakan. Status material akan diubah ke Overdue.</div>
+    <label>Jenis NDT</label>
+    <select id="miss-ndttype" onchange="populateMissedChecks()"><option value="MPI">MPI</option><option value="FPI">FPI</option></select>
+    <label>Pilih Jenis Pemeriksaan</label>
+    <select id="miss-check" onchange="populateMissedMats()"></select>
+    <label>Pilih Material / Equipment</label>
+    <select id="miss-mat"><option value="__ALL__">— Semua material dalam pemeriksaan ini —</option></select>
+    <label>Tanggal Harusnya Dikerjakan</label>
+    <input type="date" id="miss-date">
+    <label>Alasan / Keterangan</label>
+    <textarea id="miss-reason" placeholder="cth: Alat dalam perbaikan, personel tidak tersedia, dll."></textarea>
+    <div class="modal-foot">
+      <button class="abtn" onclick="closeMissedModal()">Batal</button>
+      <button class="abtn warn" onclick="saveMissed()">Tandai Terlewat</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Override Status per Material -->
+<div class="modal-bg" id="modal-override">
+  <div class="modal">
+    <h3>✎ Edit Status Material</h3>
+    <div class="modal-note" id="ov-info"></div>
+    <label>Status baru untuk material ini</label>
+    <select id="ov-status">
+      <option value="auto">↩ Otomatis (reset ke kalkulasi jadwal)</option>
+      <option value="ok">On schedule</option>
+      <option value="due">Due</option>
+      <option value="over">Overdue</option>
+    </select>
+    <div class="modal-note" style="margin-top:8px;">Pilih <em>"Otomatis"</em> untuk menghapus override dan kembali ke kalkulasi jadwal otomatis.</div>
+    <div class="modal-foot">
+      <button class="abtn" onclick="closeOverrideModal()">Batal</button>
+      <button class="abtn pri" onclick="saveOverride()">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── DATE SETUP ───────────────────────────────────────────
+const START=new Date('2021-01-01');
+const END=(function(){const n=new Date();n.setHours(0,0,0,0);return n;})();
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fmtD(d){return String(d.getDate()).padStart(2,'0')+' '+MONTHS[d.getMonth()]+' '+d.getFullYear();}
+function fmtShort(d){return d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear();}
+function daysBetween(a,b){return Math.round((b-a)/(864e5));}
+
+// ── SCHEDULING ───────────────────────────────────────────
+function prevMonday(r){const d=new Date(r);const w=d.getDay();d.setDate(d.getDate()-((w===0)?6:w-1));d.setHours(0,0,0,0);return d;}
+function nextMonday(r){const d=new Date(r);const w=d.getDay();d.setDate(d.getDate()+((w===1)?7:(8-w)%7||7));d.setHours(0,0,0,0);return d;}
+function lastSched(fd){
+  if(fd===7) return prevMonday(END);
+  if(fd===30){const n=Math.floor(daysBetween(START,END)/fd);return prevMonday(new Date(START.getTime()+n*fd*864e5));}
+  return new Date(START.getTime()+Math.floor(daysBetween(START,END)/fd)*fd*864e5);
+}
+function nextSched(fd){
+  if(fd===7) return nextMonday(END);
+  if(fd===30){const n=Math.floor(daysBetween(START,END)/fd);return nextMonday(new Date(START.getTime()+(n+1)*fd*864e5));}
+  return new Date(START.getTime()+(Math.floor(daysBetween(START,END)/fd)+1)*fd*864e5);
+}
+function countOcc(fd){
+  if(fd===7){const sm=nextMonday(new Date(START.getTime()-864e5));if(sm>END)return 0;return Math.floor(daysBetween(sm,END)/7)+1;}
+  return Math.floor(daysBetween(START,END)/fd)+1;
+}
+function computeStatus(fd){
+  const next=nextSched(fd),dun=daysBetween(END,next);
+  if(fd===1){const dl=daysBetween(lastSched(fd),END);return dl===0?'over':dl===1?'due':'over';}
+  if(fd===7||fd===30){if(dun<=0)return 'over';if(dun===1)return 'due';return 'over';}
+  const diff=daysBetween(lastSched(fd),END);
+  if(diff<=fd*0.4)return 'over';
+  if(diff<=fd*1.2)return 'due';
+  return 'over';
+}
+
+// ── MASTER DATA ──────────────────────────────────────────
+const MPI_RAW=[
+  {freq:'DAILY',fd:1,type:'Black Light Intensity',mats:['magnaflux EV6000 UV lamp','MODEL 1025 GOULD BASS','Spectroline Model FC-100/F']},
+  {freq:'DAILY',fd:1,type:'System Performance using Ketos Ring',mats:['Ketos Steel Ring 3E, SN:3e/CS/E-08','Ketos Steel Ring ARDROX BC 90 S/N:589-13']},
+  {freq:'WEEKLY',fd:7,type:'Ambient Light Intensity',mats:['magnaflux white light maker','spectroline ACCU Pro XP-2000','XP-2000 WHITE LIGHT METER','DLM 1000 RADIOMETER']},
+  {freq:'WEEKLY',fd:7,type:'Visible Light Intensity',mats:['magnaflux white light maker','spectroline ACCU Pro XP-2000','XP-2000 WHITE LIGHT METER','DLM 1000 RADIOMETER']},
+  {freq:'WEEKLY',fd:7,type:'Wet Particle Contamination',mats:['magnaflux carrier II','magnaglow carrier II','ARDROX 8800']},
+  {freq:'MONTHLY QUARTERLY',fd:30,type:'Dead Weight Check',mats:['magnaflux model Y-7 AC/DC']},
+];
+const FPI_RAW=[
+  {freq:'DAILY',fd:1,type:'System Performance',mats:['A9704 (PSM-5 S/N 23198)','A9814 (PSM-5 S/N 39118)','A9704 (PSM-5 S/N 32427)','A9812 (PSM-5 S/N 32425)','A9814 (PSM-5 S/N 39120)','ARDROX 9704 (PSM-5 S/N 39118)','ARDROX 9814 (PSM-5 S/N 23198)']},
+  {freq:'DAILY',fd:1,type:'Dry Developer Condition',mats:['ARDROX A9D4A','ARDROX 9D4A','A9812 (PSM-5 S/N 32425)']},
+  {freq:'DAILY',fd:1,type:'UV-A Light Intensity',mats:['magnaflux model EV6000 Led UV Lamp']},
+  {freq:'WEEKLY',fd:7,type:'Concentration of Emulsifier',mats:['Ardrox 9881']},
+  {freq:'WEEKLY',fd:7,type:'Visible Light Intensity',mats:['Inspection Booth Area']},
+  {freq:'MONTHLY',fd:30,type:'Water Content of Penetrant',mats:['Ardrox 9704','Ardrox 9705']},
+  {freq:'QUARTERLY',fd:90,type:'Ambient Intensity',mats:['Inspection Booth Area']},
+  {freq:'SEMI-ANNUALLY',fd:182,type:'Brightness Test of Penetrant',mats:['Ardrox 9704','Ardrox 9812','Ardrox 9813','Ardrox 9814']},
+];
+
+function enrich(arr){
+  return arr.map(r=>({
+    ...r,count:countOcc(r.fd),lastDate:lastSched(r.fd),lastStr:fmtD(lastSched(r.fd)),
+    nextDate:nextSched(r.fd),nextStr:fmtD(nextSched(r.fd)),baseStatus:computeStatus(r.fd),
+  }));
+}
+
+// ── FIREBASE FIRESTORE STORAGE ────────────────────────────
+// Data tersimpan di cloud Firebase — sinkron otomatis ke semua perangkat.
+firebase.initializeApp({
+  apiKey:"AIzaSyB2njGDzZgAbtkj4mFCos2elhKERNiUYxc",
+  authDomain:"ndtfacilitycontrolmonito-1bb3e.firebaseapp.com",
+  projectId:"ndtfacilitycontrolmonito-1bb3e",
+  storageBucket:"ndtfacilitycontrolmonito-1bb3e.firebasestorage.app",
+  messagingSenderId:"773559241897",
+  appId:"1:773559241897:web:af0f4db541d9b3be6cadb8"
+});
+const db=firebase.firestore();
+const COL='ndt_data';
+
+async function loadShared(key){
+  try{
+    const snap=await db.collection(COL).doc(key).get();
+    return snap.exists?snap.data().value:null;
+  }catch(e){
+    console.warn('[NDT] loadShared gagal:',key,e);
+    return null;
+  }
+}
+async function saveShared(key,val){
+  try{
+    await db.collection(COL).doc(key).set({value:val,updatedAt:Date.now()});
+  }catch(e){
+    console.error('[NDT] saveShared gagal:',key,e);
+    setSyncIndicator(false);
+    showToast('⚠ Gagal menyimpan. Cek koneksi internet.');
+    throw e;
+  }
+}
+
+// Realtime listener — otomatis update saat perangkat lain mengubah data
+function startRealtimeSync(){
+  const KEYS=['ndt_extra','ndt_log','ndt_overrides','ndt_missed'];
+  const _cache={};
+  KEYS.forEach(key=>{
+    db.collection(COL).doc(key).onSnapshot(snap=>{
+      if(snap.metadata.hasPendingWrites)return; // abaikan perubahan lokal
+      const val=snap.exists?snap.data().value:null;
+      if(val===_cache[key])return;
+      _cache[key]=val;
+      if(key==='ndt_extra') EXTRA=val||[];
+      if(key==='ndt_log') LOG_EXTRA=val||[];
+      if(key==='ndt_overrides') OVERRIDES=val||{};
+      if(key==='ndt_missed') MISSED=val||[];
+      rebuildArrays();buildFullLog2();
+      renderTable(MPI,'mpi-body');renderTable(FPI,'fpi-body');renderLog();renderMetrics();
+      showToast('Data diperbarui dari perangkat lain ↻');
+    },err=>{ console.warn('[NDT] onSnapshot error:',key,err); setSyncIndicator(false); });
+  });
+}
+
+// ── APP STATE ────────────────────────────────────────────
+// OVERRIDES key: "NDT::CheckType::MatName" → status string
+let EXTRA=[],LOG_EXTRA=[],OVERRIDES={},MISSED=[];
+let MPI=enrich(MPI_RAW),FPI=enrich(FPI_RAW);
+let FULL_LOG=[];
+
+async function loadAllData(){
+  try{
+    const[e,l,o,m]=await Promise.all([loadShared('ndt_extra'),loadShared('ndt_log'),loadShared('ndt_overrides'),loadShared('ndt_missed')]);
+    EXTRA=e||[];LOG_EXTRA=l||[];OVERRIDES=o||{};MISSED=m||[];
+    setSyncIndicator(true);
+    startRealtimeSync();
+  }catch(err){
+    console.error('[NDT] Gagal memuat data:',err);
+    setSyncIndicator(false);
+    showToast('⚠ Tidak dapat terhubung ke Firebase. Cek koneksi internet.');
+  }
+  rebuildArrays();buildFullLog2();
+  renderTable(MPI,'mpi-body');renderTable(FPI,'fpi-body');renderLog();renderMetrics();
+}
+
+function setSyncIndicator(ok){
+  const p=document.getElementById('sync-pill'),l=document.getElementById('sync-lbl');
+  p.className='sync-pill '+(ok?'sync-live':'sync-offline');
+  l.textContent=ok?'Firebase · Sinkron semua perangkat':'Gagal terhubung';
+}
+
+// rebuildArrays: apply per-material overrides
+function rebuildArrays(){
+  function applyOv(arr,ndtLabel){
+    return arr.map(r=>{
+      // Build per-material statuses
+      const matStatuses=(r.mats||['—']).map(mat=>{
+        const key=ndtLabel+'::'+r.type+'::'+mat;
+        const ov=OVERRIDES[key];
+        return {mat, status: ov||r.baseStatus, overridden:!!ov};
+      });
+      return {...r, matStatuses};
+    });
+  }
+  const mkExtra=(list,ndt)=>list.filter(e=>e.ndtType===ndt).map(r=>({
+    ...r,count:countOcc(r.fd),lastDate:lastSched(r.fd),lastStr:fmtD(lastSched(r.fd)),
+    nextDate:nextSched(r.fd),nextStr:fmtD(nextSched(r.fd)),baseStatus:computeStatus(r.fd)
+  }));
+  MPI=applyOv([...enrich(MPI_RAW),...mkExtra(EXTRA,'MPI')],'MPI');
+  FPI=applyOv([...enrich(FPI_RAW),...mkExtra(EXTRA,'FPI')],'FPI');
+}
+
+// ── BASE LOG ─────────────────────────────────────────────
+const BASE_LOG=[];
+(function(){
+  for(let i=0;i<20;i++){
+    const d=new Date(END);d.setDate(d.getDate()-i);
+    if(d.getDay()===0||d.getDay()===6) continue;
+    const ds=String(d.getDate()).padStart(2,'0')+' '+MONTHS[d.getMonth()]+' '+d.getFullYear();
+    const iso=(h,m)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'T'+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':00';
+    const disp=(h,m)=>ds+' '+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+    MPI.filter(r=>r.fd===1).forEach((r,j)=>BASE_LOG.push({isoTime:iso(8,10+j*5),time:disp(8,10+j*5),msg:r.type,ndt:'MPI',status:'ok'}));
+    FPI.filter(r=>r.fd===1).forEach((r,j)=>BASE_LOG.push({isoTime:iso(9,5+j*8),time:disp(9,5+j*8),msg:r.type,ndt:'FPI',status:'ok'}));
+    if(d.getDay()===1){
+      MPI.filter(r=>r.fd===7).forEach((r,j)=>BASE_LOG.push({isoTime:iso(10,j*10),time:disp(10,j*10),msg:r.type,ndt:'MPI',status:'ok'}));
+      FPI.filter(r=>r.fd===7).forEach((r,j)=>BASE_LOG.push({isoTime:iso(10,30+j*8),time:disp(10,30+j*8),msg:r.type,ndt:'FPI',status:'ok'}));
+    }
+  }
+  BASE_LOG.sort((a,b)=>b.isoTime.localeCompare(a.isoTime));
+})();
+
+function buildFullLog2(){
+  const c=[...LOG_EXTRA,...BASE_LOG];
+  c.sort((a,b)=>(b.isoTime||'').localeCompare(a.isoTime||''));
+  FULL_LOG.length=0;c.forEach(e=>FULL_LOG.push(e));
+}
+
+// ── RENDER HELPERS ────────────────────────────────────────
+function fcls(f){
+  if(f.includes('DAILY'))return 'f-d';if(f.includes('WEEKLY'))return 'f-w';
+  if(f==='MONTHLY')return 'f-m';if(f.includes('QUARTERLY'))return 'f-q';
+  if(f.includes('SEMI'))return 'f-s';return 'f-m';
+}
+function dotH(s){const c={ok:'dot-ok',due:'dot-due',over:'dot-over',missed:'dot-manual'};return `<span class="dot ${c[s]||'dot-ok'}"></span>`;}
+function badgeH(s,ov){
+  const L={ok:'On schedule',due:'Due',over:'Overdue',missed:'Terlewat'};
+  const cls=(s==='missed'||ov)?'b-missed':'b-'+s;
+  return `<span class="badge ${cls}">${L[s]||s}${ov?'<sup style="font-size:8px;margin-left:3px;">✎</sup>':''}</span>`;
+}
+function numF(n){return Number(n).toLocaleString('id-ID');}
+
+// ── STATE ─────────────────────────────────────────────────
+let curFilter='ALL';
+function filterArr(arr){
+  if(curFilter==='ALL')return arr;
+  if(curFilter==='SEMI')return arr.filter(r=>r.freq.includes('SEMI'));
+  return arr.filter(r=>r.freq.includes(curFilter));
+}
+
+// ── RENDER TABLE (1 material = 1 status) ─────────────────
+function renderTable(data,tbodyId){
+  const body=document.getElementById(tbodyId);
+  const ndtLbl=tbodyId.startsWith('mpi')?'MPI':'FPI';
+  const filtered=filterArr(data);
+  if(!filtered.length){body.innerHTML=`<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--txt3);">Tidak ada data untuk filter ini.</td></tr>`;return;}
+  let html='';
+  const shownSched=new Set();
+  filtered.forEach(r=>{
+    const matStatuses=r.matStatuses||[{mat:'—',status:r.baseStatus,overridden:false}];
+    let schedLabel;
+    if(r.fd===1){schedLabel=r.lastStr;}
+    else{
+      const nc=r.baseStatus!=='ok'?'color:var(--amber-txt);font-weight:600;':'';
+      schedLabel=`<span style="font-size:10px;color:var(--txt3);">Terakhir:</span> <span style="font-size:11px;">${r.lastStr}</span><br>`
+               +`<span style="font-size:10px;color:var(--txt3);">Berikutnya:</span> <span style="font-size:11px;${nc}">${r.nextStr}</span>`;
+    }
+    const freqKey=r.freq+'::'+r.fd;
+    const isFirstOfFreq=!shownSched.has(freqKey);
+    if(isFirstOfFreq)shownSched.add(freqKey);
+    const typeEsc=r.type.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+    matStatuses.forEach((ms,i)=>{
+      const isFirst=i===0;
+      const matEsc=ms.mat.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+      const statusHtml=dotH(ms.status)+badgeH(ms.status,ms.overridden)
+        +`<button class="edit-btn" onclick="openOverrideModal('${ndtLbl}','${typeEsc}','${matEsc}')" title="Edit status material ini">✎</button>`;
+      html+=`<tr class="${isFirst?'row-group-first mat-row':'mat-row'}">
+        <td>${isFirst?`<span class="badge ${fcls(r.freq)}">${r.freq}</span>`:''}</td>
+        <td style="font-weight:500;">${isFirst?r.type:`<span style="color:var(--txt3);font-size:10px;">↳</span>`}</td>
+        <td class="mat-cell"><span class="mat-chip">${ms.mat}</span></td>
+        <td class="count">${isFirst?numF(r.count)+'×':''}</td>
+        <td style="vertical-align:middle;">${statusHtml}</td>
+        <td class="last">${schedLabel}</td>
+      </tr>`;
+    });
+  });
+  body.innerHTML=html;
+}
+
+// ── OVERRIDE MODAL (per material) ─────────────────────────
+let _ovCtx={ndt:'',type:'',mat:''};
+function openOverrideModal(ndt,type,mat){
+  _ovCtx={ndt,type,mat};
+  const arr=ndt==='MPI'?MPI:FPI;
+  const rec=arr.find(r=>r.type===type);
+  const ms=(rec&&rec.matStatuses||[]).find(m=>m.mat===mat);
+  document.getElementById('ov-info').innerHTML=`<strong>${ndt}</strong> — <strong>${type}</strong><br><span class="mat-chip" style="font-size:11px;">${mat}</span><br><span style="font-size:10px;">Frekuensi: ${rec?rec.freq:'—'} &nbsp;·&nbsp; Status saat ini: ${ms?ms.status:'—'}</span>`;
+  const key=ndt+'::'+type+'::'+mat;
+  document.getElementById('ov-status').value=OVERRIDES[key]?OVERRIDES[key]:'auto';
+  document.getElementById('modal-override').classList.add('open');
+}
+function closeOverrideModal(){document.getElementById('modal-override').classList.remove('open');}
+async function saveOverride(){
+  const key=_ovCtx.ndt+'::'+_ovCtx.type+'::'+_ovCtx.mat;
+  const ns=document.getElementById('ov-status').value;
+  if(ns==='auto'){delete OVERRIDES[key];}else{OVERRIDES[key]=ns;}
+  await saveShared('ndt_overrides',OVERRIDES);
+  rebuildArrays();
+  renderTable(MPI,'mpi-body');renderTable(FPI,'fpi-body');renderMetrics();
+  closeOverrideModal();showToast('Status material berhasil diubah ✓');
+}
+
+// ── MISSED MODAL ──────────────────────────────────────────
+function openMissedModal(ndt){
+  document.getElementById('miss-ndttype').value=ndt;
+  populateMissedChecks();
+  document.getElementById('miss-date').value=END.toISOString().slice(0,10);
+  document.getElementById('miss-reason').value='';
+  document.getElementById('modal-missed').classList.add('open');
+}
+function closeMissedModal(){document.getElementById('modal-missed').classList.remove('open');}
+function populateMissedChecks(){
+  const ndt=document.getElementById('miss-ndttype').value;
+  const arr=ndt==='MPI'?MPI:FPI;
+  const sel=document.getElementById('miss-check');
+  sel.innerHTML=arr.map(r=>`<option value="${r.type}">${r.type}</option>`).join('');
+  populateMissedMats();
+}
+function populateMissedMats(){
+  const ndt=document.getElementById('miss-ndttype').value;
+  const ct=document.getElementById('miss-check').value;
+  const arr=ndt==='MPI'?MPI:FPI;
+  const rec=arr.find(r=>r.type===ct);
+  const matSel=document.getElementById('miss-mat');
+  matSel.innerHTML='<option value="__ALL__">— Semua material dalam pemeriksaan ini —</option>';
+  if(rec&&rec.mats){rec.mats.forEach(m=>{matSel.innerHTML+=`<option value="${m}">${m}</option>`;});}
+}
+async function saveMissed(){
+  const ndt=document.getElementById('miss-ndttype').value;
+  const ct=document.getElementById('miss-check').value;
+  const matVal=document.getElementById('miss-mat').value;
+  const dateStr=document.getElementById('miss-date').value;
+  const reason=document.getElementById('miss-reason').value.trim();
+  if(!dateStr){alert('Harap isi tanggal.');return;}
+  const d=new Date(dateStr),ds=fmtD(d);
+  // Determine which mats to mark
+  const arr=ndt==='MPI'?MPI:FPI;
+  const rec=arr.find(r=>r.type===ct);
+  const matsToMark=matVal==='__ALL__'?(rec&&rec.mats||['—']):[matVal];
+  matsToMark.forEach(mat=>{
+    const entry={ndtType:ndt,type:ct,mat,date:dateStr,dateStr:ds,reason:reason||'Tidak ada keterangan',
+      isoTime:dateStr+'T00:00:00',time:ds+' 00:00',msg:'[TERLEWAT] '+ct+' — '+mat,ndt,status:'missed'};
+    MISSED.push(entry);
+    LOG_EXTRA.unshift(entry);
+    const key=ndt+'::'+ct+'::'+mat;
+    if(!OVERRIDES[key]||OVERRIDES[key]==='ok'){OVERRIDES[key]='over';}
+  });
+  await Promise.all([saveShared('ndt_missed',MISSED),saveShared('ndt_log',LOG_EXTRA),saveShared('ndt_overrides',OVERRIDES)]);
+  rebuildArrays();buildFullLog2();
+  renderTable(MPI,'mpi-body');renderTable(FPI,'fpi-body');renderLog();renderMetrics();
+  closeMissedModal();showToast('Pemeriksaan terlewat berhasil dicatat ✓');
+}
+
+// ── MODAL: CATAT BARU ─────────────────────────────────────
+const FREQ_DAYS={DAILY:1,WEEKLY:7,MONTHLY:30,QUARTERLY:90,'SEMI-ANNUALLY':182};
+function openModal(t){document.getElementById('m-type').value=t||'MPI';document.getElementById('m-date').value=END.toISOString().slice(0,10);document.getElementById('m-check').value='';document.getElementById('m-mat').value='';document.getElementById('modal').classList.add('open');}
+function closeModal(){document.getElementById('modal').classList.remove('open');}
+document.getElementById('modal').addEventListener('click',function(e){if(e.target===this)closeModal();});
+document.getElementById('modal-missed').addEventListener('click',function(e){if(e.target===this)closeMissedModal();});
+document.getElementById('modal-override').addEventListener('click',function(e){if(e.target===this)closeOverrideModal();});
+
+async function saveRecord(){
+  const ndtType=document.getElementById('m-type').value;
+  const freq=document.getElementById('m-freq').value;
+  const check=document.getElementById('m-check').value.trim();
+  const matRaw=document.getElementById('m-mat').value.trim();
+  const status=document.getElementById('m-status').value;
+  if(!check){alert('Harap isi jenis pemeriksaan.');return;}
+  const mats=matRaw?matRaw.split('\n').map(s=>s.trim()).filter(Boolean):['—'];
+  const fd=FREQ_DAYS[freq]||1;
+  EXTRA.push({ndtType,freq,fd,type:check,mats,status});
+  await saveShared('ndt_extra',EXTRA);
+  // Set per-material overrides for new record
+  mats.forEach(mat=>{OVERRIDES[ndtType+'::'+check+'::'+mat]=status;});
+  await saveShared('ndt_overrides',OVERRIDES);
+  rebuildArrays();
+  const now=new Date(),ds=fmtD(now),ts=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  const logEntry={isoTime:now.toISOString().slice(0,19),time:ds+' '+ts,msg:check,ndt:ndtType,status};
+  LOG_EXTRA.unshift(logEntry);
+  await saveShared('ndt_log',LOG_EXTRA);
+  buildFullLog2();
+  renderTable(MPI,'mpi-body');renderTable(FPI,'fpi-body');renderLog();renderMetrics();
+  closeModal();showToast('Pemeriksaan berhasil dicatat ✓');
+}
+
+// ── LOG TABS ──────────────────────────────────────────────
+let curLogTab='done';
+function switchLogTab(t){
+  curLogTab=t;
+  ['done','pending','missed'].forEach(k=>{
+    document.getElementById('log-tab-'+k).classList.toggle('log-subtab-active',k===t);
+    document.getElementById('log-panel-'+k).style.display=k===t?'':'none';
+  });
+}
+
+// ── RENDER LOG ────────────────────────────────────────────
+function renderLog(){
+  const done=FULL_LOG.filter(e=>e.status!=='missed');
+  document.getElementById('log-panel-done').innerHTML=done.slice(0,80).map(e=>`
+    <div class="log-entry">${dotH(e.status||'ok')}
+      <span class="log-time">${e.time}</span>
+      <span class="log-msg">${e.msg}<span class="log-tag ${e.ndt==='MPI'?'tag-mpi':'tag-fpi'}">${e.ndt}</span></span>
+    </div>`).join('')||'<div style="padding:24px;text-align:center;color:var(--txt3);">Belum ada riwayat eksekusi.</div>';
+  // Pending — now per-material
+  const pendingItems=[];
+  [...MPI.map(r=>({...r,_ndt:'MPI'})),...FPI.map(r=>({...r,_ndt:'FPI'}))].forEach(r=>{
+    (r.matStatuses||[]).forEach(ms=>{
+      if(ms.status==='due'||ms.status==='over'){
+        pendingItems.push({...r,_matName:ms.mat,_matStatus:ms.status,_matOv:ms.overridden});
+      }
+    });
+  });
+  if(!pendingItems.length){
+    document.getElementById('log-panel-pending').innerHTML=`<div style="padding:32px;text-align:center;"><div style="font-size:32px;margin-bottom:8px;">✅</div><div style="font-weight:600;color:var(--txt);margin-bottom:4px;">Semua material on schedule</div><div style="font-size:11px;color:var(--txt3);">Tidak ada item due/overdue.</div></div>`;
+  }else{
+    const ov=pendingItems.filter(r=>r._matStatus==='over'),du=pendingItems.filter(r=>r._matStatus==='due');
+    function pSec(title,items,dotCls){
+      if(!items.length)return '';
+      return `<div style="padding:8px 16px 4px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--txt3);background:var(--surface2);border-bottom:0.5px solid var(--border);">${title} (${items.length})</div>`
+        +items.map(r=>`<div class="pending-item"><span class="dot ${dotCls}" style="margin-top:3px;"></span><div class="pending-info">
+          <div class="pending-type">${r.type}<span class="log-tag ${r._ndt==='MPI'?'tag-mpi':'tag-fpi'}" style="vertical-align:middle;">${r._ndt}</span>
+            <span class="badge b-${r._matStatus}" style="margin-left:4px;">${r._matStatus==='over'?'Overdue':'Due'}</span>
+            ${r._matOv?'<span class="badge b-missed" style="margin-left:4px;font-size:9px;">✎ Manual</span>':''}</div>
+          <div class="pending-mat"><span class="mat-chip">${r._matName}</span></div>
+          <div class="pending-meta">Frekuensi: <strong>${r.freq}</strong> · Terakhir: <strong>${r.lastStr}</strong> · Berikutnya: <strong>${r.nextStr}</strong></div>
+        </div></div>`).join('');
+    }
+    document.getElementById('log-panel-pending').innerHTML=pSec('Overdue',ov,'dot-over')+pSec('Due / Segera',du,'dot-due');
+  }
+  // Missed
+  if(!MISSED.length){
+    document.getElementById('log-panel-missed').innerHTML=`<div style="padding:32px;text-align:center;"><div style="font-size:28px;margin-bottom:8px;">📋</div><div style="font-weight:600;color:var(--txt);margin-bottom:4px;">Belum ada catatan terlewat</div><div style="font-size:11px;color:var(--txt3);">Gunakan tombol "Tandai Terlewat" untuk mencatat pemeriksaan yang terlewat.</div></div>`;
+  }else{
+    const sorted=[...MISSED].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+    document.getElementById('log-panel-missed').innerHTML=sorted.map(e=>`
+      <div class="pending-item"><span class="dot dot-manual" style="margin-top:3px;"></span><div class="pending-info">
+        <div class="pending-type">${e.type}<span class="log-tag ${e.ndtType==='MPI'?'tag-mpi':'tag-fpi'}">${e.ndtType}</span><span class="badge b-missed" style="margin-left:4px;">Terlewat</span></div>
+        ${e.mat?`<div class="pending-mat"><span class="mat-chip">${e.mat}</span></div>`:''}
+        <div class="pending-meta">Tanggal harusnya: <strong>${e.dateStr}</strong> &nbsp;·&nbsp; Keterangan: ${e.reason}</div>
+      </div></div>`).join('');
+  }
+}
+
+// ── SUMMARY ───────────────────────────────────────────────
+function renderSummary(){
+  const all=[...MPI,...FPI];
+  const totalExec=all.reduce((s,r)=>s+r.count,0);
+  const mpiExec=MPI.reduce((s,r)=>s+r.count,0),fpiExec=FPI.reduce((s,r)=>s+r.count,0);
+  const d1=all.filter(r=>r.fd===1).reduce((s,r)=>s+r.count,0);
+  const d7=all.filter(r=>r.fd===7).reduce((s,r)=>s+r.count,0);
+  const d30=all.filter(r=>r.fd===30).reduce((s,r)=>s+r.count,0);
+  const d90=all.filter(r=>r.fd===90).reduce((s,r)=>s+r.count,0);
+  const d182=all.filter(r=>r.fd>=182).reduce((s,r)=>s+r.count,0);
+  const td=daysBetween(START,END),el=fmtShort(END);
+  document.getElementById('sum-title').textContent=`Total eksekusi per item — Jan 2021 s/d ${el}`;
+  document.getElementById('stat-grid').innerHTML=`
+    <div class="stat-card"><div class="stat-lbl">Total eksekusi MPI</div><div class="stat-val">${numF(mpiExec)}</div><div class="stat-sub">Jan 2021 – ${el}</div></div>
+    <div class="stat-card"><div class="stat-lbl">Total eksekusi FPI</div><div class="stat-val">${numF(fpiExec)}</div><div class="stat-sub">Jan 2021 – ${el}</div></div>
+    <div class="stat-card"><div class="stat-lbl">Total semua eksekusi</div><div class="stat-val">${numF(totalExec)}</div><div class="stat-sub">gabungan MPI + FPI</div></div>
+    <div class="stat-card"><div class="stat-lbl">Daily checks</div><div class="stat-val">${numF(d1)}</div><div class="stat-sub">${numF(td+1)} hari pemantauan</div></div>
+    <div class="stat-card"><div class="stat-lbl">Weekly checks</div><div class="stat-val">${numF(d7)}</div><div class="stat-sub">${numF(Math.floor(td/7)+1)} minggu</div></div>
+    <div class="stat-card"><div class="stat-lbl">Monthly checks</div><div class="stat-val">${numF(d30)}</div><div class="stat-sub">${numF(Math.floor(td/30)+1)} bulan</div></div>
+    <div class="stat-card"><div class="stat-lbl">Quarterly checks</div><div class="stat-val">${numF(d90)}</div><div class="stat-sub">${numF(Math.floor(td/90)+1)} kuartal</div></div>
+    <div class="stat-card"><div class="stat-lbl">Semi-Annual checks</div><div class="stat-val">${numF(d182)}</div><div class="stat-sub">${numF(Math.floor(td/182)+1)} periode</div></div>
+    <div class="stat-card"><div class="stat-lbl">Durasi monitoring</div><div class="stat-val">${numF(td)}</div><div class="stat-sub">hari total sejak Jan 2021</div></div>
+    <div class="stat-card"><div class="stat-lbl">Total material MPI</div><div class="stat-val">${numF(MPI.reduce((s,r)=>s+(r.mats?r.mats.length:1),0))}</div><div class="stat-sub">item material/peralatan</div></div>
+    <div class="stat-card"><div class="stat-lbl">Total material FPI</div><div class="stat-val">${numF(FPI.reduce((s,r)=>s+(r.mats?r.mats.length:1),0))}</div><div class="stat-sub">item material/peralatan</div></div>
+    <div class="stat-card"><div class="stat-lbl">Terlewat dicatat</div><div class="stat-val cr">${numF(MISSED.length)}</div><div class="stat-sub">pemeriksaan manual</div></div>`;
+}
+
+// ── METRICS (per-material basis) ─────────────────────────
+function renderMetrics(){
+  // Count total material rows across all checks
+  const allMats=[];
+  [...MPI,...FPI].forEach(r=>{(r.matStatuses||[]).forEach(ms=>allMats.push(ms));});
+  const ok=allMats.filter(ms=>ms.status==='ok').length;
+  const due=allMats.filter(ms=>ms.status!=='ok').length;
+  const comp=allMats.length?Math.round(ok/allMats.length*100):0;
+  const td=daysBetween(START,END),el=fmtShort(END);
+  const allChecks=[...MPI,...FPI];
+  document.getElementById('m-total').textContent=allChecks.length;
+  document.getElementById('m-matcount').textContent=numF(allMats.length);
+  document.getElementById('m-exec').textContent=numF(allChecks.reduce((s,r)=>s+r.count,0));
+  document.getElementById('m-exec-range').textContent='Jan 2021 – '+el;
+  document.getElementById('m-ok').textContent=ok;
+  document.getElementById('m-due').textContent=due;
+  document.getElementById('m-comp').textContent=comp+'%';
+  document.getElementById('m-prog').style.width=comp+'%';
+  document.getElementById('m-days').textContent=numF(td);
+  document.getElementById('hdr-range').textContent='Jan 2021 – '+el+' · MPI & FPI Monitoring';
+}
+
+// ── FILTER ────────────────────────────────────────────────
+function setFilter(f,el){
+  curFilter=f;
+  document.querySelectorAll('.fbtn').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');
+  renderTable(MPI,'mpi-body');renderTable(FPI,'fpi-body');
+}
+
+// ── TABS ──────────────────────────────────────────────────
+let chartsReady=false,barInst=null,lineInst=null;
+function switchTab(name,el){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  ['mpi','fpi','summary','log','chart'].forEach(p=>document.getElementById('panel-'+p).classList.toggle('panel-hidden',p!==name));
+  if(name==='chart'&&!chartsReady){chartsReady=true;setTimeout(renderCharts,60);}
+  if(name==='summary') renderSummary();
+}
+
+// ── CHARTS ────────────────────────────────────────────────
+function execInRange(arr,s,e){
+  return arr.reduce((sum,r)=>{
+    const rs=new Date(Math.max(START,s)),re=new Date(Math.min(END,e));
+    if(re<rs)return sum;return sum+Math.floor(daysBetween(rs,re)/r.fd)+1;
+  },0);
+}
+function renderCharts(){
+  const el=fmtShort(END);
+  document.getElementById('bar-ttl').textContent=`Total eksekusi per frekuensi — Jan 2021 s/d ${el}`;
+  const fg=[{label:'Daily',fd:1},{label:'Weekly',fd:7},{label:'Monthly',fd:30},{label:'Quarterly',fd:90},{label:'Semi-Ann',fd:182}];
+  const mb=fg.map(g=>MPI.filter(r=>r.fd===g.fd).reduce((s,r)=>s+r.count,0));
+  const fb=fg.map(g=>FPI.filter(r=>r.fd===g.fd).reduce((s,r)=>s+r.count,0));
+  if(barInst)barInst.destroy();
+  barInst=new Chart(document.getElementById('barChart'),{type:'bar',
+    data:{labels:fg.map(g=>g.label),datasets:[{label:'MPI',data:mb,backgroundColor:'#378ADD',borderRadius:4,borderSkipped:false},{label:'FPI',data:fb,backgroundColor:'#1D9E75',borderRadius:4,borderSkipped:false}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+': '+numF(ctx.raw)+'×'}}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:11}}},y:{beginAtZero:true,ticks:{font:{size:11},callback:v=>numF(v)},grid:{color:'rgba(128,128,128,0.1)'}}}}});
+  const cy=END.getFullYear(),yrs=[];
+  for(let y=2021;y<=cy;y++)yrs.push(y);
+  document.getElementById('line-ttl').textContent=`Eksekusi per tahun (2021–${cy})`;
+  function yr(y){return [new Date(y+'-01-01'),y===cy?new Date(END):new Date(y+'-12-31')];}
+  if(lineInst)lineInst.destroy();
+  lineInst=new Chart(document.getElementById('lineChart'),{type:'line',
+    data:{labels:yrs.map(y=>y===cy?`${y} (s/d ${MONTHS[END.getMonth()]})`:`${y}`),
+      datasets:[{label:'MPI',data:yrs.map(y=>{const[s,e]=yr(y);return execInRange(MPI,s,e);}),borderColor:'#378ADD',backgroundColor:'rgba(55,138,221,0.07)',tension:.3,fill:true,borderWidth:2,pointRadius:4,pointBackgroundColor:'#378ADD'},
+        {label:'FPI',data:yrs.map(y=>{const[s,e]=yr(y);return execInRange(FPI,s,e);}),borderColor:'#1D9E75',backgroundColor:'rgba(29,158,117,0.07)',tension:.3,fill:true,borderWidth:2,pointRadius:4,pointBackgroundColor:'#1D9E75'}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+': '+numF(ctx.raw)+'×'}}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:11}}},y:{beginAtZero:true,ticks:{font:{size:11},callback:v=>numF(v)},grid:{color:'rgba(128,128,128,0.1)'}}}}});
+}
+
+// ── EXPORT ────────────────────────────────────────────────
+function exportCSV(t){
+  const data=t==='mpi'?MPI:FPI,el=fmtShort(END);
+  const rows=[['Frequency','Type of Check','Material/Equipment','Status Hari Ini','Total Executions Jan2021-'+el,'Last Scheduled']];
+  data.forEach(r=>{
+    (r.matStatuses||[]).forEach(ms=>{
+      rows.push([r.freq,r.type,ms.mat,ms.status,r.count,r.lastStr]);
+    });
+  });
+  dl('NDT_'+t.toUpperCase()+'_2021-'+END.getFullYear()+'.csv','text/csv',rows.map(r=>r.map(c=>`"${c}"`).join(',')).join('\n'));
+}
+function exportLogCSV(){
+  const rows=[['Time','Check','NDT Type','Status'],...FULL_LOG.map(e=>[e.time,e.msg,e.ndt,e.status||'ok'])];
+  dl('NDT_ActivityLog.csv','text/csv',rows.map(r=>r.map(c=>`"${c}"`).join(',')).join('\n'));
+}
+function dl(name,mime,content){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type:mime}));a.download=name;a.click();}
+
+// ── TOAST ─────────────────────────────────────────────────
+function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);}
+
+// ── CLOCK ─────────────────────────────────────────────────
+function updateClock(){
+  const n=new Date();
+  document.getElementById('live-clock').textContent=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')+':'+String(n.getSeconds()).padStart(2,'0');
+  const D=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  document.getElementById('today-date').textContent=D[n.getDay()]+', '+n.getDate()+' '+MONTHS[n.getMonth()]+' '+n.getFullYear();
+}
+
+// ── INIT ──────────────────────────────────────────────────
+updateClock();
+setInterval(updateClock,1000);
+loadAllData();
+(function(){
+  const now=new Date(),ms=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)-now+1000;
+  setTimeout(()=>window.location.reload(),ms);
+})();
+</script>
+</body>
+</html>
